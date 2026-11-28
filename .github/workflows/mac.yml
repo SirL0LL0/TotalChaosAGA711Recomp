@@ -85,6 +85,14 @@ jobs:
           if grep -E "crash|errore" /tmp/partite.txt; then exit 1; fi
           if grep -lE "^\[(crash|errore)\]|DISPATCH MISS" build/prove_mac/*/err.txt; then exit 1; fi
 
+      - name: stesse mosse con la parte arm64 e con quella Intel (le foto devono essere uguali)
+        continue-on-error: true
+        run: |
+          export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TC_EXE="$PWD/build/cmake/TotalChaosAGA711Recomp" TC_DATI_ORIGINE="$PWD/build/mac_install"
+          python3 -I tools/prova_foto.py build/foto_arm 7 9000 250 2500
+          TC_PREFISSO="arch -x86_64" python3 -I tools/prova_foto.py build/foto_intel 7 9000 250 2500
+          python3 -I tools/confronta_foto.py build/foto_arm build/foto_intel | tee build/foto_confronto.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -93,6 +101,11 @@ jobs:
             build/mac_giro/*.bmp
             build/mac_giro/err.txt
             build/mac_giro_intel/err.txt
+            build/foto_confronto.txt
+            build/foto_arm/foto_3*.bmp
+            build/foto_intel/foto_3*.bmp
+            build/foto_arm/err.txt
+            build/foto_intel/err.txt
             build/prove_mac/*/err.txt
 
       - name: pacchetto
