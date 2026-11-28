@@ -93,6 +93,24 @@ jobs:
           TC_PREFISSO="arch -x86_64" python3 -I tools/prova_foto.py build/foto_intel 7 9000 250 2500
           python3 -I tools/confronta_foto.py build/foto_arm build/foto_intel | tee build/foto_confronto.txt
 
+      - name: prova con la finestra vera (OpenGL), con screenshot
+        continue-on-error: true
+        run: |
+          mkdir -p build/finestra && cd build/finestra
+          python3 -I - <<'EOF'
+          import random, sys
+          sys.path.insert(0, "../../tools")
+          import prove_cpu as pc
+          pc.UMANO = pc.SCIMMIA = True; pc.QUADRI = 20000
+          open("ingressi.txt", "w").write(pc.ingressi(random.Random(7))[0])
+          EOF
+          AMIGA_INGRESSI="@$PWD/ingressi.txt" AMIGA_ORA=1792000007 TC_DATI="$GITHUB_WORKSPACE/build/mac_install" \
+            ../cmake/TotalChaosAGA711Recomp --senza-launcher > out.txt 2> err.txt &
+          P=$!
+          for i in $(seq 1 24); do sleep 2; screencapture -x schermo_$i.png; done
+          kill $P || true
+          ls -l; tail -5 err.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,6 +120,8 @@ jobs:
             build/mac_giro/err.txt
             build/mac_giro_intel/err.txt
             build/foto_confronto.txt
+            build/finestra/*.png
+            build/finestra/err.txt
             build/foto_arm/foto_3*.bmp
             build/foto_intel/foto_3*.bmp
             build/foto_arm/err.txt
