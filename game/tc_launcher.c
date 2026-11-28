@@ -110,6 +110,16 @@ static void disegna(void *ctx, int fatti, int totale, const char *fase) {
     SDL_RenderPresent(a->r);
 }
 
+/* il segno dell'installazione fatta (pacchetto e modifiche): anche per
+ * --installa (tc_spec.c), cosi' il launcher non chiede di rifarla */
+void tc_segna_installato(const char *install) {
+    char p[1200], atteso[128];
+    segno_atteso(atteso, sizeof atteso);
+    snprintf(p, sizeof p, "%s/installato.txt", install);
+    FILE *f = fopen(p, "w");
+    if (f) { fputs(atteso, f); fclose(f); }
+}
+
 static int installa(const char *pacchetto, const char *install, char *err, size_t ne) {
     avanzamento_t a = { 0 };
     SDL_InitSubSystem(SDL_INIT_VIDEO);
@@ -118,13 +128,7 @@ static int installa(const char *pacchetto, const char *install, char *err, size_
     char mod[1100];
     accanto(mod, sizeof mod, "tc_modifiche.bin");
     int ok = tc_installa(pacchetto, install, mod, disegna, &a, err, ne);
-    if (ok) {
-        char p[1200], atteso[128];
-        segno_atteso(atteso, sizeof atteso);
-        snprintf(p, sizeof p, "%s/installato.txt", install);
-        FILE *f = fopen(p, "w");
-        if (f) { fputs(atteso, f); fclose(f); }
-    }
+    if (ok) tc_segna_installato(install);
     if (a.r) SDL_DestroyRenderer(a.r);
     if (a.w) SDL_DestroyWindow(a.w);
     return ok;

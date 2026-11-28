@@ -159,6 +159,8 @@ static int tc_argomento(const char *k, const char *v) {
     snprintf(mod, sizeof mod, "%stc_modifiche.bin", qui ? qui : "");
     SDL_free(qui);
     int ok = tc_installa(v, dati, originale ? NULL : mod, mostra, NULL, m, sizeof m);
+    void tc_segna_installato(const char *install);                  /* tc_launcher.c */
+    if (ok && !originale) tc_segna_installato(dati);
     fprintf(stderr, "\n%s\n", m);
     exit(ok ? 0 : 1);
 }
