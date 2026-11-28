@@ -104,7 +104,9 @@ jobs:
           pc.UMANO = pc.SCIMMIA = True; pc.QUADRI = 20000
           open("ingressi.txt", "w").write(pc.ingressi(random.Random(7))[0])
           EOF
-          AMIGA_INGRESSI="@$PWD/ingressi.txt" AMIGA_ORA=1792000007 TC_DATI="$GITHUB_WORKSPACE/build/mac_install" \
+          # nella cartella dell'utente, come fa il launcher (Application Support)
+          env -u TC_DATI ../cmake/TotalChaosAGA711Recomp --installa /tmp/TotalChaosAGAr6.lha 2>&1 | tr '\r' '\n' | tail -1
+          env -u TC_DATI AMIGA_INGRESSI="@$PWD/ingressi.txt" AMIGA_ORA=1792000007 \
             ../cmake/TotalChaosAGA711Recomp --senza-launcher > out.txt 2> err.txt &
           P=$!
           for i in $(seq 1 24); do sleep 2; screencapture -x schermo_$i.png; done
