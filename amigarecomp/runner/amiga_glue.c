@@ -896,7 +896,13 @@ int main(int argc, char **argv) {
 #ifdef __APPLE__
     /* aperto dal Finder la cartella corrente e' /: il launcher scrive i suoi
      * .ini con percorsi relativi */
-    { char *u = amiga_cartella_utente(); if (u) { (void)!chdir(u); SDL_free(u); } }
+    {
+        char cwd[8] = "";
+        if (getcwd(cwd, sizeof cwd) && !strcmp(cwd, "/")) {      /* da Terminale resta quella */
+            char *u = amiga_cartella_utente();
+            if (u) { (void)!chdir(u); SDL_free(u); }
+        }
+    }
 #endif
     void amiga_crash_init(void (*al_crash)(const char *));     /* amiga_crash.c */
     amiga_crash_init(salva_emergenza);
