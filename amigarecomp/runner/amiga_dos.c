@@ -42,7 +42,8 @@ typedef struct {
     FILE *f;
     int console;                             /* Input()/Output(): niente file */
     char percorso[1024];
-    DIR *dir;                                /* ExNext su un lock di cartella */
+    char **nomi;                             /* ExNext su un lock di cartella: i nomi, in ordine */
+    int n_nomi, pos_nomi;
 } oggetto_t;
 static oggetto_t s_ogg[128];
 
@@ -57,6 +58,39 @@ static oggetto_t *ogg_di(uint32_t ind) {
 }
 
 static void imposta_errore(uint32_t e) { if (os_task) W32(os_task + PR_RESULT2, e); }
+
+/* i nomi di una cartella in ordine alfabetico senza maiuscole, come li da'
+ * Windows (NTFS confronta le lettere maiuscole): il gioco sceglie certi file
+ * dalla loro posizione nell'elenco, e con l'ordine del disco di macOS e Linux
+ * prendeva quelli sbagliati (non si vedeva il riquadro che gira attorno alla
+ * creatura di turno, le caselle evidenziate restavano grigie) */
+static int confronta_nomi(const void *a, const void *b) {
+    const unsigned char *x = *(const unsigned char *const *)a, *y = *(const unsigned char *const *)b;
+    for (; *x && toupper(*x) == toupper(*y); x++, y++) {}
+    return toupper(*x) - toupper(*y);
+}
+static void nomi_chiudi(oggetto_t *o) {
+    for (int i = 0; i < o->n_nomi; i++) free(o->nomi[i]);
+    free(o->nomi);
+    o->nomi = NULL;
+    o->n_nomi = o->pos_nomi = 0;
+}
+static void nomi_apri(oggetto_t *o) {
+    DIR *d = opendir(o->percorso);
+    int max = 0;
+    struct dirent *e;
+    while (d && (e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (o->n_nomi == max) {
+            max = max ? max * 2 : 64;
+            o->nomi = realloc(o->nomi, (size_t)max * sizeof *o->nomi);
+        }
+        o->nomi[o->n_nomi++] = strdup(e->d_name);
+    }
+    if (d) closedir(d);
+    if (o->n_nomi) qsort(o->nomi, (size_t)o->n_nomi, sizeof *o->nomi, confronta_nomi);
+    if (!o->nomi) o->nomi = calloc(1, sizeof *o->nomi);           /* aperta, anche se vuota */
+}
 
 /* la lista dei dispositivi di AmigaDOS 1.3, per chi la legge da solo (il file
  * requester di req.library ne fa i pulsanti dei volumi): DOSBase->dl_Root
@@ -300,7 +334,7 @@ static void d_unlock(void) {
     uint32_t fl = BADDR(D1);
     oggetto_t *o = ogg_di(fl);
     if (!o) return;
-    if (o->dir) closedir(o->dir);
+    nomi_chiudi(o);
     o->ind = 0;
     os_libera(fl, FL_SIZE);
 }
@@ -345,20 +379,22 @@ static void d_examine(void) {
     oggetto_t *o = ogg_di(BADDR(D1));
     if (!o) { D0 = 0; return; }
     riempi_fib(D2, o->percorso, nome_finale(o->percorso));
-    if (o->dir) { closedir(o->dir); o->dir = NULL; }
+    nomi_chiudi(o);
     D0 = 1;
 }
 
 static void d_exnext(void) {
     oggetto_t *o = ogg_di(BADDR(D1));
     if (!o) { D0 = 0; return; }
-    if (!o->dir) o->dir = opendir(o->percorso);
-    struct dirent *e;
-    while (o->dir && (e = readdir(o->dir)) != NULL) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+    if (!o->nomi) {
+        nomi_apri(o);
+        if (os_traccia) fprintf(stderr, "[dos] ExNext: %d nomi in %s\n", o->n_nomi, o->percorso);
+    }
+    if (o->pos_nomi < o->n_nomi) {
+        const char *nome = o->nomi[o->pos_nomi++];
         char h[1400];
-        snprintf(h, sizeof h, "%s/%s", o->percorso, e->d_name);
-        riempi_fib(D2, h, e->d_name);
+        snprintf(h, sizeof h, "%s/%s", o->percorso, nome);
+        riempi_fib(D2, h, nome);
         D0 = 1;
         return;
     }

@@ -4,7 +4,7 @@ parte arm64 e quella x86_64 dell'eseguibile per macOS): con gli stessi
 ingressi le foto devono essere uguali.
 
 Uso: python tools/prova_foto.py <cartella> [seme] [quadri] [ogni] [prima]
-     (TC_EXE: l'eseguibile, TC_DATI_ORIGINE: il gioco installato,
+     (TC_EXE: l'eseguibile, TC_DATI_ORIGINE: il gioco installato, TC_SCIMMIA=0: solo computer,
       TC_PREFISSO: un comando davanti, es. "arch -x86_64")
 """
 import os
@@ -23,7 +23,10 @@ def main():
     quadri = int(sys.argv[3]) if len(sys.argv) > 3 else 12000
     ogni = int(sys.argv[4]) if len(sys.argv) > 4 else 250
     prima = int(sys.argv[5]) if len(sys.argv) > 5 else 2500
-    pc.UMANO = pc.SCIMMIA = True
+    # TC_SCIMMIA=0: solo maghi del computer
+    pc.UMANO = pc.SCIMMIA = os.environ.get("TC_SCIMMIA", "1") != "0"
+    if os.environ.get("TC_UMANO") == "1":            # il primo mago umano, fermo: muovono i computer
+        pc.UMANO = True
     pc.QUADRI = quadri
     ing, _ = pc.ingressi(random.Random(seme))
     os.makedirs(os.path.join(d, "RAM"), exist_ok=True)
