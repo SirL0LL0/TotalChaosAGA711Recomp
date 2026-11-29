@@ -826,13 +826,23 @@ static void g_getsprite(void) {
     D0 = (uint32_t)n;
 }
 static void g_freesprite(void) { if ((D0 & 7) == D0) os_sprite[D0] = 0; }
+/* come graphics, ChangeSprite e MoveSprite valgono per lo sprite numero
+ * ss_num della struttura che ricevono, non per quella data a GetSprite:
+ * Total Chaos passa a GetSprite il puntatore ai dati invece della
+ * SimpleSprite, e il riquadro che gira attorno a chi lancia non si vedeva */
+static void sprite_di(uint32_t ss) {
+    uint32_t n = R16(ss + 10);
+    if (n < 8) os_sprite[n] = ss;
+}
 static void g_changesprite(void) {
     /* ChangeSprite(vp A0, sprite A1, newdata A2) */
     W32(A1, A2);
+    sprite_di(A1);
 }
 static void g_movesprite(void) {
     /* MoveSprite(vp A0, sprite A1, x D0, y D1) */
     W16(A1 + 6, D0); W16(A1 + 8, D1);
+    sprite_di(A1);
 }
 
 /* ---------------------------------------------------------- V36-V40 */

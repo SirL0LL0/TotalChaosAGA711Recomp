@@ -709,6 +709,16 @@ static void quadro(void) {
         }
     }
     if (g_os_quadri == 50) { extern void os_dos_prova_comandi(void); os_dos_prova_comandi(); }   /* AMIGA_COMANDI */
+    /* AMIGA_POKE=<indirizzo hex>:<parola hex>:<dal quadro>[,...]: la parola
+     * scritta a ogni quadro da quello in poi, per mettere il gioco in uno
+     * stato che le prove non raggiungono da sole */
+    static const char *poke = (const char *)1;
+    if (poke == (const char *)1) poke = getenv("AMIGA_POKE");
+    if (poke && s_senza_finestra)
+        for (const char *p = poke; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+            unsigned a, v; long q;
+            if (sscanf(p, "%x:%x:%ld", &a, &v, &q) == 3 && (long)g_os_quadri >= q) W16(a, (uint16_t)v);
+        }
     { extern void os_asl_quadro(void); os_asl_quadro(); }
     { extern void os_guardia_req(const char *dopo); os_guardia_req("il quadro (codice del gioco o ingressi)"); }        /* filtri del requester di Total Chaos */
     os_intuition_quadro();
