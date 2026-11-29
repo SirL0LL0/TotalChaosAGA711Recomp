@@ -18,7 +18,8 @@ Start
 3. In the launcher, point it to TotalChaosAGAr6.lha.
 
 Known limits of this beta
-- No narrator voice (it is muted on Linux).
+- Music, sound effects and the recorded voices work. Only the synthesized voice of
+  narrator.device (rarely used by the game) is muted.
 - The file windows of the programs inside the game use zenity, if installed.
 
 If something goes wrong
@@ -42,7 +43,8 @@ Avvio
 3. Nel launcher indica TotalChaosAGAr6.lha.
 
 Limiti noti di questa beta
-- Niente voce del narratore (su Linux e' muta).
+- Musica, effetti e voci registrate funzionano. E' muta solo la voce sintetica di
+  narrator.device (il gioco la usa poco).
 - Le finestre dei file dei programmi dentro il gioco usano zenity, se c'e'.
 
 Se qualcosa non va
