@@ -28,6 +28,7 @@
 #include "amiga_paula.h"
 #include "amiga_video_gl.h"
 #include "amiga_ingressi.h"
+#include "amiga_rete.h"
 #include "amiga_console.h"
 #include "amiga_menu.h"
 #include "amiga_impostazioni.h"
@@ -401,6 +402,8 @@ static void mouse_nel_video(int wx, int wy, int *x, int *y) {
     if (*y >= qh) *y = qh - 1;
 }
 
+int amiga_codice_tasto(int k) { return codice_amiga((SDL_Keycode)k); }   /* amiga_rete.c */
+
 static int s_log_ingressi;                    /* --debug: gli ingressi nel registro */
 static void cattura_mouse(int si);
 
@@ -523,6 +526,14 @@ static void ingressi_sdl(void) {
         if (ev.type == SDL_MOUSEBUTTONUP && s_ingoia_clic) { s_ingoia_clic = 0; continue; }
         if (ev.type == SDL_MOUSEMOTION && !s_catturato) continue;
         if (ev.type == SDL_KEYDOWN || ev.type == SDL_KEYUP) {
+            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_F9 && !ev.key.repeat && rete_ospite_attivo()) {
+                /* in rete: il comando passa al prossimo posto occupato */
+                for (int k = 1; k <= RETE_MAX_POSTI; k++) {
+                    int p = (rete_posto_al_comando() + k) % RETE_MAX_POSTI;
+                    if (*rete_nome_posto(p)) { rete_dai_comando(p); break; }
+                }
+                continue;
+            }
             if (!ev.key.repeat) {
                 int c = codice_amiga(ev.key.keysym.sym);
                 if (c >= 0) os_intuition_tasto(c, ev.type == SDL_KEYUP);
@@ -555,6 +566,9 @@ static void ingressi_sdl(void) {
         vx = mx; vy = my;
     }
     if (s_auto) return;                               /* il mouse lo muove la lista (ingressi_test) */
+    /* in rete comanda un giocatore collegato: il suo mouse al posto del nostro */
+    int rx, ry, rsx, rdx;
+    if (rete_ingressi_remoti(&rx, &ry, &rsx, &rdx)) { os_intuition_mouse(rx, ry, rsx, rdx); return; }
     os_intuition_mouse(mx, my, sx, dx);
 }
 
@@ -656,6 +670,7 @@ static void scarica_audio(void) {
     int16_t *c;
     int n = amiga_hw_audio(&c);
     if (s_wav && n) { fwrite(c, 4, (size_t)n, s_wav); s_wav_byte += (uint32_t)n * 4; }
+    if (n) rete_ospite_audio(c, n);
     if (s_audio && n && SDL_GetQueuedAudioSize(s_audio) < 48000u * 4u / 5u)
         SDL_QueueAudio(s_audio, c, (Uint32)n * 4);
 }
@@ -699,8 +714,11 @@ static void quadro(void) {
     static long traccia_da = -2;
     if (traccia_da == -2) traccia_da = getenv("AMIGA_TRACCIA_DA") ? atol(getenv("AMIGA_TRACCIA_DA")) : -1;
     if (traccia_da >= 0 && (long)g_os_quadri == traccia_da) os_traccia = 1;
-    if (s_senza_finestra) ingressi_test();
-    else {
+    if (s_senza_finestra) {
+        ingressi_test();
+        int rx, ry, rsx, rdx;                       /* prove in rete: il mouse di chi comanda */
+        if (rete_ingressi_remoti(&rx, &ry, &rsx, &rdx)) os_intuition_mouse(rx, ry, rsx, rdx);
+    } else {
         ingressi_sdl();
         if (s_auto) ingressi_test();
         if (s_auto && s_vittoria && (long)g_os_quadri >= s_vittoria) {
@@ -730,6 +748,7 @@ static void quadro(void) {
     scarica_audio();
     s_nel_quadro = 0;
     if (s_senza_finestra) {
+        if (rete_ospite_attivo()) { int rw, rh; const uint32_t *rpx = os_video(&rw, &rh); rete_ospite_quadro(rpx, rw, rh); }
         /* AMIGA_FOTO=<da>-<a>/<passo>,<quadro>,...: foto_<quadro>.bmp lungo la
          * strada, per vedere piu' momenti di una partita in una sola prova */
         static const char *foto = (const char *)1;
@@ -806,6 +825,7 @@ static void quadro(void) {
         amiga_video_gl_righe_scala(os_video_righe_vere());   /* 512 con schermi LACE o DblPAL */
         amiga_video_gl_presenta(px);
     }
+    rete_ospite_quadro(px, w, h);
     /* l'audio in coda fa da cuscinetto: se e' sotto i 120 ms (all'avvio, o
      * dopo un quadro lungo perche' il gioco leggeva file) il quadro dopo parte
      * subito, cosi' una lettura da disco non lascia la scheda audio a secco */
@@ -914,6 +934,19 @@ int main(int argc, char **argv) {
         }
     }
 #endif
+    /* in rete: --unisciti <indirizzo[:porta]> guarda (e gioca) la partita di
+     * un altro, senza il gioco installato; --ospita[=porta] la apre agli altri;
+     * --nome il nome che vedono gli altri */
+    const char *unisciti = NULL, *nome_rete = getenv("AMIGA_RETE_NOME");
+    int ospita = -1;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--unisciti") && i + 1 < argc) unisciti = argv[++i];
+        else if (!strcmp(argv[i], "--nome") && i + 1 < argc) nome_rete = argv[++i];
+        else if (!strcmp(argv[i], "--ospita")) ospita = 0;
+        else if (!strncmp(argv[i], "--ospita=", 9)) ospita = atoi(argv[i] + 9);
+    }
+    if (getenv("AMIGA_OSPITA")) ospita = atoi(getenv("AMIGA_OSPITA"));
+    if (unisciti) return rete_unisciti(unisciti, nome_rete);
     void amiga_crash_init(void (*al_crash)(const char *));     /* amiga_crash.c */
     amiga_crash_init(salva_emergenza);
 
@@ -1006,6 +1039,10 @@ int main(int argc, char **argv) {
     g_amiga_mem_size = OS_MEM_TOT;
     os_quadro = quadro_in_attesa;
     /* il gioco mette in memoria il programma, registra le sue librerie e parte */
+    if (ospita >= 0 && !rete_ospita(ospita, nome_rete)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Total Chaos AGA",
+                                 "Non riesco ad aprire la porta per il gioco in rete (gia' in uso?).", s_win);
+    }
     if (!g_game_spec.call_entry_point) { fprintf(stderr, "nessun punto di ingresso\n"); return 1; }
     amiga_verifica_init();                       /* AMIGA_VERIFICA=n: prova contro Musashi */
     g_game_spec.call_entry_point();

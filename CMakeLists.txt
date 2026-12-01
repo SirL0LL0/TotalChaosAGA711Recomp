@@ -84,6 +84,7 @@ add_executable(TotalChaosAGA711Recomp
     amigarecomp/runner/amiga_voce.c
     amigarecomp/runner/amiga_verifica.c
     amigarecomp/runner/amiga_crash.c
+    amigarecomp/runner/amiga_rete.c
     amigarecomp/runner/amiga_task.c
     amigarecomp/runner/amiga_utility.c
     amigarecomp/runner/amiga_nomi_v40.c
@@ -117,7 +118,7 @@ target_include_directories(TotalChaosAGA711Recomp PRIVATE
 if(WIN32)
     target_include_directories(TotalChaosAGA711Recomp PRIVATE "${CHAOS_SDL2_DIR}/include")
     target_link_directories(TotalChaosAGA711Recomp PRIVATE "${CHAOS_SDL2_DIR}/lib/x64")
-    target_link_libraries(TotalChaosAGA711Recomp PRIVATE SDL2 opengl32 sapi ole32 uuid comdlg32 musashi)
+    target_link_libraries(TotalChaosAGA711Recomp PRIVATE SDL2 opengl32 sapi ole32 uuid comdlg32 ws2_32 musashi)
 else()
     # macOS e Linux: SDL2 di sistema (Homebrew, apt); su macOS OpenGL e' un framework
     # (su macOS il framework di SDL2: -DSDL2_DIR=.../SDL2.framework/Resources/CMake)
