@@ -3,7 +3,7 @@
 [English](README.md) | **Italiano**
 
 Ricompilazione statica di **Total Chaos AGA 7.11** (Amiga, James Conwell + Team Chaos, 2008) in un programma
-nativo per Windows, con AmigaOS e i chip custom dell'Amiga riscritti in C, e la **traduzione italiana completa**.
+nativo per Windows, macOS e Linux, con AmigaOS e i chip custom dell'Amiga riscritti in C, e la **traduzione italiana completa**.
 Usa lo stesso ricompilatore e lo stesso runner di [Chaos25Recomp](https://github.com/SirL0LL0/Chaos25Recomp).
 
 I file del gioco non sono inclusi: il gioco si installa dal pacchetto gratuito di Aminet
@@ -36,7 +36,7 @@ L'ultima versione si scarica dalle [Release](https://github.com/SirL0LL0/TotalCh
 
 ## Requisiti
 
-Windows 10/11 a 64 bit con OpenGL (GLSL 3.30 per il modello di schermo Lola Retro).
+Windows 10/11 a 64 bit, macOS 11 o successivi (Intel e chip Apple) o Linux a 64 bit (glibc 2.35+), con OpenGL (GLSL 3.30 per il modello di schermo Lola Retro).
 
 ## Compilazione
 

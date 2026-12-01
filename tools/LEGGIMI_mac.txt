@@ -1,10 +1,10 @@
-TOTAL CHAOS AGA 7.11 - macOS (BETA)
+TOTAL CHAOS AGA 7.11 - macOS
 https://github.com/SirL0LL0/TotalChaosAGA711Recomp
 
 [Italiano piu' sotto]
 
-This is a TEST build for macOS 11 or later (Intel and Apple chips). Please report
-anything that does not work, with the files listed under "If something goes wrong".
+For macOS 11 or later (Intel and Apple chips). Please report anything that does not
+work, with the files listed under "If something goes wrong".
 
 You need the original game package from Aminet (free):
 https://aminet.net/package/game/strat/TotalChaosAGAr6 (TotalChaosAGAr6.lha)
@@ -22,10 +22,9 @@ The installed game, saved games and settings are in
 ~/Library/Application Support/TotalChaosAGA711Recomp
 (Finder: Go > Go to Folder..., paste the path).
 
-Known limits of this beta
+Known limits
 - The narrator voice uses the macOS "say" command with the classic voices Fred
   and Kathy; pronunciation may differ from the Windows version.
-- Not tested yet on a real Mac: that is what this beta is for.
 
 If something goes wrong
 Open Terminal and run:
@@ -36,8 +35,8 @@ macOS version.
 
 ----------------------------------------------------------------------------------
 
-Versione di PROVA per macOS 11 o successivi (Intel e chip Apple). Segnala tutto quello
-che non funziona, con i file indicati in "Se qualcosa non va".
+Per macOS 11 o successivi (Intel e chip Apple). Segnala tutto quello che non funziona,
+con i file indicati in "Se qualcosa non va".
 
 Serve il pacchetto originale da Aminet (gratuito):
 https://aminet.net/package/game/strat/TotalChaosAGAr6 (TotalChaosAGAr6.lha)
@@ -55,10 +54,9 @@ Il gioco installato, le partite salvate e le impostazioni stanno in
 ~/Library/Application Support/TotalChaosAGA711Recomp
 (Finder: Vai > Vai alla cartella..., incolla il percorso).
 
-Limiti noti di questa beta
+Limiti noti
 - La voce del narratore usa il comando "say" di macOS con le voci classiche Fred e
   Kathy: la pronuncia puo' essere diversa da quella della versione Windows.
-- Non ancora provata su un Mac vero: questa beta serve proprio a questo.
 
 Se qualcosa non va
 Apri il Terminale e scrivi:

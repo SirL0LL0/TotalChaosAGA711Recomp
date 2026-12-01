@@ -2,7 +2,7 @@
 
 **English** | [Italiano](README.it.md)
 
-Static recompilation of **Total Chaos AGA 7.11** (Amiga, James Conwell + Team Chaos, 2008) to a native Windows
+Static recompilation of **Total Chaos AGA 7.11** (Amiga, James Conwell + Team Chaos, 2008) to a native Windows, macOS and Linux
 program, with AmigaOS and the Amiga custom chips reimplemented in C, and a **full Italian translation**.
 Built on the same recompiler and runner as [Chaos25Recomp](https://github.com/SirL0LL0/Chaos25Recomp).
 
@@ -35,7 +35,7 @@ Download the latest build from [Releases](https://github.com/SirL0LL0/TotalChaos
 
 ## Requirements
 
-64-bit Windows 10/11 with OpenGL (GLSL 3.30 for the Lola Retro screen model).
+64-bit Windows 10/11, macOS 11 or later (Intel and Apple chips) or 64-bit Linux (glibc 2.35+), with OpenGL (GLSL 3.30 for the Lola Retro screen model).
 
 ## Building
 
