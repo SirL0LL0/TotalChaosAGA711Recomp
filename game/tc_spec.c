@@ -55,7 +55,17 @@ static const char *trova_dati(void) {
 
 void amiga_cpu_del_gioco(int x);
 
+/* il mago di turno per il gioco in rete (amiga_rete.c): $325C(A4), la
+ * parola lunga accanto alla casella selezionata ($3258), 1-8; trovata
+ * confrontando la memoria dopo gli annunci "Player N" */
+#include "amiga_rete.h"
+static int tc_mago_di_turno(void) {
+    uint32_t m = R32(0x4CC1C4);
+    return m >= 1 && m <= 8 ? (int)m : 0;
+}
+
 static void tc_avvia(void) {
+    rete_mago_di_turno = tc_mago_di_turno;
     amiga_cpu_del_gioco(40);                       /* 68060 a 50 MHz, come consiglia il gioco */
     os_inizio_chip = CHAOS_FINE_CHIP;              /* i hunk CHIP del gioco stanno sotto */
     os_fine_programma = CHAOS_FINE;

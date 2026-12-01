@@ -5,13 +5,13 @@
  *
  * TCP (LAN o IP diretto: via internet chi ospita apre la porta, o una VPN).
  * Messaggi: tipo (1 byte), lunghezza (4 byte, little endian), contenuto.
- *   CIAO      client -> ospite: versione, nome
- *   BENVENUTO ospite -> client: versione, posto
+ *   CIAO      client -> ospite: versione, nome, mago chiesto (0 = uno libero)
+ *   BENVENUTO ospite -> client: versione, posto, mago
  *   VIDEO     ospite -> client: larghezza, altezza, chiave, poi i pixel ARGB
  *             in XOR con l'ultimo quadro che quel client ha ricevuto (con
  *             chiave, col nero), compressi con lz_comprimi
  *   AUDIO     ospite -> client: IMA ADPCM stereo a 24 kHz
- *   STATO     ospite -> client: posto al comando e i nomi dei posti
+ *   STATO     ospite -> client: posto al comando, i nomi dei posti, i loro maghi
  *   MOUSE     client -> ospite: x, y nel video, tasti
  *   TASTO     client -> ospite: codice raw Amiga, rilasciato
  */
@@ -148,6 +148,7 @@ typedef struct {
     uint32_t *visto;                         /* l'ultimo quadro che ha ricevuto (NULL: nessuno) */
     int vw, vh;
     int mx, my, sx, dx;                      /* l'ultimo mouse ricevuto */
+    int mago;                                /* il mago che comanda (1-8) */
 } conn_t;
 
 static void manda(conn_t *c, int tipo, const void *p, uint32_t n) {
@@ -228,6 +229,21 @@ static adpcm_t s_adpcm[2];
 static buf_t s_audio_fuori;
 static int s_stato_cambiato = 1;
 static uint64_t s_byte_video, s_quadri_rete;
+int (*rete_mago_di_turno)(void);
+static int s_turno_prima = -1;
+
+/* il mago di un nuovo arrivato: quello chiesto se e' libero, altrimenti il
+ * primo libero dal 2 (il mago 1 e' di chi ospita) */
+static int mago_preso(int m, int posto) {
+    for (int p = 1; p < RETE_MAX_POSTI; p++)
+        if (p != posto && s_c[p].s != SOCK_NO && s_c[p].salutato && s_c[p].mago == m) return 1;
+    return 0;
+}
+static int mago_libero(int chiesto, int posto) {
+    if (chiesto >= 2 && chiesto <= 8 && !mago_preso(chiesto, posto)) return chiesto;
+    for (int m = 2; m <= 8; m++) if (!mago_preso(m, posto)) return m;
+    return 0;
+}
 
 int rete_ospita(int porta, const char *nome) {
     if (!rete_init()) return 0;
@@ -294,6 +310,10 @@ static void manda_stato(conn_t *c) {
         snprintf(n, sizeof n, "%s", rete_nome_posto(p));
         buf_metti(&b, n, 32);
     }
+    for (int p = 0; p < RETE_MAX_POSTI; p++) {
+        uint8_t m = (uint8_t)(p == 0 ? 1 : *rete_nome_posto(p) ? s_c[p].mago : 0);
+        buf_metti(&b, &m, 1);
+    }
     manda(c, M_STATO, b.d, (uint32_t)b.n);
     free(b.d);
 }
@@ -344,10 +364,11 @@ void rete_ospite_quadro(const uint32_t *px, int w, int h) {
                 uint32_t v = m[0] | m[1] << 8 | m[2] << 16 | (uint32_t)m[3] << 24;
                 memcpy(c->nome, m + 4, 31); c->nome[31] = 0;
                 if (v != VERSIONE) { fprintf(stderr, "[rete] %s ha un'altra versione (%u)\n", c->nome, v); }
+                c->mago = mago_libero(n >= 37 ? m[36] : 0, p);
                 c->salutato = 1;
-                uint8_t r[5] = { VERSIONE, 0, 0, 0, (uint8_t)p };
-                manda(c, M_BENVENUTO, r, 5);
-                fprintf(stderr, "[rete] arriva %s (posto %d)\n", c->nome, p);
+                uint8_t r[6] = { VERSIONE, 0, 0, 0, (uint8_t)p, (uint8_t)c->mago };
+                manda(c, M_BENVENUTO, r, 6);
+                fprintf(stderr, "[rete] arriva %s (posto %d, mago %d)\n", c->nome, p, c->mago);
                 if (getenv("AMIGA_RETE_COMANDO") && !s_comando) rete_dai_comando(p);   /* prove: comanda chi arriva */
                 s_stato_cambiato = 1;
             } else if (t == M_MOUSE && n >= 5) {
@@ -388,6 +409,17 @@ void rete_ospite_quadro(const uint32_t *px, int w, int h) {
     if (w != s_pw || h != s_ph) { free(s_prima); s_prima = malloc((size_t)w * h * 4); s_pw = w; s_ph = h; }
     memcpy(s_prima, px, (size_t)w * h * 4);
     if (s_comando && !*rete_nome_posto(s_comando)) s_comando = 0;
+    /* il controllo segue il mago di turno: a ogni cambio di turno lo prende
+     * chi ha quel mago (chi ospita se non e' di nessuno); F9 lo sposta a mano
+     * fino al cambio dopo */
+    int turno = rete_mago_di_turno ? rete_mago_di_turno() : 0;
+    if (turno != s_turno_prima) {
+        int chi = 0;
+        for (int p = 1; p < RETE_MAX_POSTI; p++)
+            if (*rete_nome_posto(p) && s_c[p].mago == turno) chi = p;
+        if (chi != s_comando) { s_comando = chi; s_stato_cambiato = 1; fprintf(stderr, "[rete] tocca al mago %d: comanda %s\n", turno, rete_nome_posto(chi)); }
+        s_turno_prima = turno;
+    }
     /* ogni 10 s nel registro: quanto video si manda */
     if (++s_quadri_rete % 500 == 0) {
         fprintf(stderr, "[rete] video: %.1f kB a quadro negli ultimi 500\n", s_byte_video / 500.0 / 1024.0);
@@ -432,7 +464,7 @@ static sock_t collega(const char *indirizzo) {
     return s;
 }
 
-int rete_unisciti(const char *indirizzo, const char *nome) {
+int rete_unisciti(const char *indirizzo, const char *nome, int mago_chiesto) {
     if (!rete_init()) return 1;
     sock_t s = collega(indirizzo);
     if (s == SOCK_NO) {
@@ -443,9 +475,10 @@ int rete_unisciti(const char *indirizzo, const char *nome) {
     }
     non_bloccante(s);
     conn_t c; memset(&c, 0, sizeof c); c.s = s;
-    uint8_t ciao[36] = { VERSIONE, 0, 0, 0 };
+    uint8_t ciao[37] = { VERSIONE, 0, 0, 0 };
     snprintf((char *)ciao + 4, 32, "%s", nome && *nome ? nome : "Giocatore");
-    manda(&c, M_CIAO, ciao, 36);
+    ciao[36] = (uint8_t)(mago_chiesto > 0 && mago_chiesto <= 8 ? mago_chiesto : 0);
+    manda(&c, M_CIAO, ciao, 37);
 
     amiga_impostazioni_t imp;
     amiga_impostazioni_leggi(&imp);
@@ -467,7 +500,7 @@ int rete_unisciti(const char *indirizzo, const char *nome) {
     amiga_video_gl_filtro(imp.filtro);
     amiga_video_gl_scala_intera(imp.intera);
     amiga_video_gl_aspetto(imp.aspetto);
-    int w = 640, h = 512, posto = -1, comando = 0;
+    int w = 640, h = 512, posto = -1, comando = 0, mago = 0;
     char nomi[RETE_MAX_POSTI][32];
     memset(nomi, 0, sizeof nomi);
     uint32_t *video = calloc((size_t)w * h, 4);
@@ -507,12 +540,12 @@ int rete_unisciti(const char *indirizzo, const char *nome) {
         if (!ricevi(&c)) { vivo = 0; break; }
         const uint8_t *m; uint32_t n; int t;
         while ((t = messaggio(&c, &m, &n)) > 0) {
-            if (t == M_BENVENUTO && n >= 5) posto = m[4];
+            if (t == M_BENVENUTO && n >= 5) { posto = m[4]; if (n >= 6) mago = m[5]; }
             else if (t == M_STATO && n >= 1 + 32 * RETE_MAX_POSTI) {
                 comando = m[0];
                 for (int p = 0; p < RETE_MAX_POSTI; p++) { memcpy(nomi[p], m + 1 + 32 * p, 31); nomi[p][31] = 0; }
                 char titolo[160];
-                snprintf(titolo, sizeof titolo, "Total Chaos AGA - in rete con %s - %s", nomi[0],
+                snprintf(titolo, sizeof titolo, "Total Chaos AGA - in rete con %s - sei il mago %d - %s", nomi[0], mago,
                          comando == posto ? "tocca a te" : *nomi[comando] ? nomi[comando] : "ospite");
                 SDL_SetWindowTitle(win, titolo);
             } else if (t == M_VIDEO && n >= 5) {

@@ -20,9 +20,13 @@ void rete_dai_comando(int posto);
 /* ingressi del posto al comando, se e' un giocatore collegato: 1 e mouse in
  * x, y, sinistro, destro; i tasti li passa da se' a os_intuition_tasto */
 int  rete_ingressi_remoti(int *x, int *y, int *sinistro, int *destro);
+/* il mago di turno (1-8, 0 = nessuno: impostazioni, menu), dal gioco
+ * (tc_spec.c): il controllo passa da solo a chi ha quel mago */
+extern int (*rete_mago_di_turno)(void);
+
 /* nomi dei posti per la barra di stato: "" se il posto e' libero */
 const char *rete_nome_posto(int posto);
 
 /* chi si collega: apre la finestra, mostra il video dell'ospite, manda gli
  * ingressi; esce quando la finestra si chiude o il collegamento cade */
-int  rete_unisciti(const char *indirizzo, const char *nome);
+int  rete_unisciti(const char *indirizzo, const char *nome, int mago);   /* mago 0 = lo sceglie chi ospita */

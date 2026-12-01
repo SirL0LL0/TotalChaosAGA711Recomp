@@ -938,15 +938,16 @@ int main(int argc, char **argv) {
      * un altro, senza il gioco installato; --ospita[=porta] la apre agli altri;
      * --nome il nome che vedono gli altri */
     const char *unisciti = NULL, *nome_rete = getenv("AMIGA_RETE_NOME");
-    int ospita = -1;
+    int ospita = -1, mago_rete = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--unisciti") && i + 1 < argc) unisciti = argv[++i];
         else if (!strcmp(argv[i], "--nome") && i + 1 < argc) nome_rete = argv[++i];
+        else if (!strcmp(argv[i], "--mago") && i + 1 < argc) mago_rete = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ospita")) ospita = 0;
         else if (!strncmp(argv[i], "--ospita=", 9)) ospita = atoi(argv[i] + 9);
     }
     if (getenv("AMIGA_OSPITA")) ospita = atoi(getenv("AMIGA_OSPITA"));
-    if (unisciti) return rete_unisciti(unisciti, nome_rete);
+    if (unisciti) return rete_unisciti(unisciti, nome_rete, mago_rete);
     void amiga_crash_init(void (*al_crash)(const char *));     /* amiga_crash.c */
     amiga_crash_init(salva_emergenza);
 

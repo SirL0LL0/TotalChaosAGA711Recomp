@@ -6,6 +6,7 @@ conta i byte ricevuti, salva l'ultimo quadro in BMP e, se ha il controllo
 Uso: python tools/prova_rete.py <host:porta> <secondi> <uscita.bmp> [x,y,sec ...]
      (x,y,sec: un clic in x,y del video dopo sec secondi)
 """
+import os
 import socket
 import struct
 import sys
@@ -46,7 +47,8 @@ def main():
     clic = [tuple(float(v) for v in a.split(",")) for a in sys.argv[4:]]
     s = socket.create_connection((host, int(porta)), timeout=10)
     s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    s.sendall(struct.pack("<BI", 1, 36) + struct.pack("<I", 1) + b"Prova".ljust(32, b"\0"))
+    mago = int(os.environ.get("TC_MAGO", "0"))          # il mago chiesto (0 = lo sceglie chi ospita)
+    s.sendall(struct.pack("<BI", 1, 37) + struct.pack("<I", 1) + b"Prova".ljust(32, b"\0") + bytes([mago]))
     s.settimeout(0.05)
     buf = b""
     w = h = 0
