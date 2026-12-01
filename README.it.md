@@ -10,6 +10,15 @@ I file del gioco non sono inclusi: il gioco si installa dal pacchetto gratuito d
 [TotalChaosAGAr6.lha](https://aminet.net/package/game/strat/TotalChaosAGAr6).
 L'ultima versione si scarica dalle [Release](https://github.com/SirL0LL0/TotalChaosAGA711Recomp/releases).
 
+<p align="center"><img src="media/logo.png" alt="Total Chaos" width="480"></p>
+
+| Schermata del titolo | Partita |
+|---|---|
+| ![Schermata del titolo](media/screenshot_title.png) | ![Partita](media/screenshot_gameplay.png) |
+
+Icona, copertina (600x900), intestazione (920x430), sfondo (1920x620) e logo (PNG trasparente) per
+launcher e librerie di giochi sono in [media](media).
+
 ## Caratteristiche
 
 - **Programma nativo per PC**: il codice 68k del gioco e delle sue librerie (chunkyfonts, iff, req, z) è

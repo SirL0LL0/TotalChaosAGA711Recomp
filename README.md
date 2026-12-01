@@ -10,6 +10,15 @@ No game files are included: the game is installed from the free Aminet package
 [TotalChaosAGAr6.lha](https://aminet.net/package/game/strat/TotalChaosAGAr6).
 Download the latest build from [Releases](https://github.com/SirL0LL0/TotalChaosAGA711Recomp/releases).
 
+<p align="center"><img src="media/logo.png" alt="Total Chaos" width="480"></p>
+
+| Title screen | Gameplay |
+|---|---|
+| ![Title screen](media/screenshot_title.png) | ![Gameplay](media/screenshot_gameplay.png) |
+
+Icon, cover (600x900), header (920x430), background (1920x620) and logo (transparent PNG) for launchers
+and game libraries are in [media](media).
+
 ## Features
 
 - **Native PC program**: the 68k code of the game and of its libraries (chunkyfonts, iff, req, z) is recompiled
