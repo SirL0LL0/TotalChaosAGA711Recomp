@@ -740,6 +740,7 @@ int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, co
 void os_audio_c_suona_dopo(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc,
                            int8_t pri, int quadri, const char *nome);
 int os_audio_c_finito(int k);
+int os_audio_c_in_coda(void);
 void os_task_attendi_quadro(void);
 
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -927,8 +928,10 @@ static void shell_jcsound(char **parole, int n, int in_fondo) {
      * lunghi, che si sentivano tagliati) */
     int8_t pri = 0;
     if (in_fondo) { os_audio_c_suona_dopo(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri, -1, nome); return; }
+    /* un effetto alla volta (amiga_device.c): dietro a quello che suona e a
+     * quelli lanciati con "run" ancora in coda, nell'ordine di arrivo */
     int k = -1;
-    while ((k = os_audio_c_prova(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri)) < 0)
+    while (os_audio_c_in_coda() || (k = os_audio_c_prova(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri)) < 0)
         os_task_attendi_quadro();
     if (k < 0) {
         g_dstat.suoni_saltati++;

@@ -534,11 +534,21 @@ static void suono_c_fine(suono_c_t *s) {
     memset(s, 0, sizeof *s);
 }
 
+static int suono_c_finito(suono_c_t *s);
+
 /* prova a suonare lung byte da mem (in chip: se riesce lo libera lui alla
  * fine, se no resta del chiamante) sui canali di una delle combinazioni
  * comb[0..nc-1]; per in tick di Paula, vol 0-64. Restituisce un numero per
  * os_audio_c_finito, -1 se non ci sono canali liberi adesso */
 int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc, int8_t pri) {
+    /* un effetto alla volta: il prossimo aspetta la fine di quello che suona,
+     * anche se ci sarebbero canali liberi (sull'Amiga il gioco fa cosi') */
+    os_device_risposte_audio();
+    for (int j = 0; j < MAX_SUONI_C; j++)
+        if (s_sc[j].vivo) {
+            if (!suono_c_finito(&s_sc[j])) return -1;
+            suono_c_fine(&s_sc[j]);
+        }
     int k = 0;
     while (k < MAX_SUONI_C && s_sc[k].vivo) k++;
     if (k == MAX_SUONI_C || !s_audio || nc > 4) return -1;
@@ -636,6 +646,9 @@ void os_audio_c_suona_dopo(uint32_t mem, uint32_t lung, uint16_t per, uint16_t v
     snprintf(a->nome, sizeof a->nome, "%s", nome);
     memcpy(a->comb, comb, (size_t)nc);
 }
+/* qualcuno aspetta nella coda: chi suona senza "run" gli resta dietro */
+int os_audio_c_in_coda(void) { return s_n_attesa_c > 0; }
+
 static void suoni_c_quadro(void) {
     for (int k = 0; k < MAX_SUONI_C; k++)
         if (s_sc[k].vivo && suono_c_finito(&s_sc[k])) suono_c_fine(&s_sc[k]);
