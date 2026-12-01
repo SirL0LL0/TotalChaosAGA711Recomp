@@ -482,24 +482,31 @@ int rete_unisciti(const char *indirizzo, const char *nome, int mago_chiesto) {
 
     amiga_impostazioni_t imp;
     amiga_impostazioni_leggi(&imp);
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
+    /* prove: AMIGA_RETE_FOTO=<file.bmp> senza finestra, per AMIGA_RETE_SECONDI
+     * secondi, poi l'ultimo quadro ricevuto nel file */
+    const char *foto = getenv("AMIGA_RETE_FOTO");
+    uint32_t fine_prova = foto ? SDL_GetTicks() + 1000u * (uint32_t)atoi(getenv("AMIGA_RETE_SECONDI") ? getenv("AMIGA_RETE_SECONDI") : "10") : 0;
+    SDL_Init(foto ? SDL_INIT_TIMER : SDL_INIT_VIDEO | SDL_INIT_AUDIO);
     SDL_AudioDeviceID audio = 0;
-    if (imp.audio) {
+    SDL_Window *win = NULL;
+    if (imp.audio && !foto) {
         SDL_AudioSpec voglio = { 0 }, ho;
         voglio.freq = 48000; voglio.format = AUDIO_S16SYS; voglio.channels = 2; voglio.samples = 1024;
         audio = SDL_OpenAudioDevice(NULL, 0, &voglio, &ho, 0);
         if (audio) SDL_PauseAudioDevice(audio, 0);
     }
-    SDL_Window *win = SDL_CreateWindow("Total Chaos AGA - in rete", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                       960, 768, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL |
-                                       (imp.schermo_intero ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
-    if (!win || !amiga_video_gl_init(win, imp.crt)) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Total Chaos AGA", "OpenGL non disponibile.", win);
-        return 1;
+    if (!foto) {
+        win = SDL_CreateWindow("Total Chaos AGA - in rete", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                               960, 768, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL |
+                               (imp.schermo_intero ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+        if (!win || !amiga_video_gl_init(win, imp.crt)) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Total Chaos AGA", "OpenGL non disponibile.", win);
+            return 1;
+        }
+        amiga_video_gl_filtro(imp.filtro);
+        amiga_video_gl_scala_intera(imp.intera);
+        amiga_video_gl_aspetto(imp.aspetto);
     }
-    amiga_video_gl_filtro(imp.filtro);
-    amiga_video_gl_scala_intera(imp.intera);
-    amiga_video_gl_aspetto(imp.aspetto);
     int w = 640, h = 512, posto = -1, comando = 0, mago = 0;
     char nomi[RETE_MAX_POSTI][32];
     memset(nomi, 0, sizeof nomi);
@@ -507,6 +514,7 @@ int rete_unisciti(const char *indirizzo, const char *nome, int mago_chiesto) {
     adpcm_t dec[2] = { { 0, 0 }, { 0, 0 } };
     int mx = 0, my = 0, tasti = 0, vivo = 1, da_disegnare = 1;
     while (vivo) {
+        if (foto && SDL_TICKS_PASSED(SDL_GetTicks(), fine_prova)) break;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) vivo = 0;
@@ -547,13 +555,14 @@ int rete_unisciti(const char *indirizzo, const char *nome, int mago_chiesto) {
                 char titolo[160];
                 snprintf(titolo, sizeof titolo, "Total Chaos AGA - in rete con %s - sei il mago %d - %s", nomi[0], mago,
                          comando == posto ? "tocca a te" : *nomi[comando] ? nomi[comando] : "ospite");
-                SDL_SetWindowTitle(win, titolo);
+                if (win) SDL_SetWindowTitle(win, titolo);
+                else fprintf(stderr, "[rete] %s\n", titolo);
             } else if (t == M_VIDEO && n >= 5) {
                 int nw = m[0] | m[1] << 8, nh = m[2] | m[3] << 8, chiave = m[4];
                 if (nw != w || nh != h) {
                     if (!chiave) { buf_togli(&c.dentro, 5 + n); continue; }
                     w = nw; h = nh; free(video); video = calloc((size_t)w * h, 4);
-                    amiga_video_gl_dimensioni(w, h);
+                    if (win) amiga_video_gl_dimensioni(w, h);
                 }
                 if (chiave) memset(video, 0, (size_t)w * h * 4);
                 size_t tot = (size_t)w * h;
@@ -577,10 +586,25 @@ int rete_unisciti(const char *indirizzo, const char *nome, int mago_chiesto) {
             buf_togli(&c.dentro, 5 + n);
         }
         if (t < 0 || !svuota(&c)) vivo = 0;
-        if (da_disegnare) { amiga_video_gl_presenta(video); da_disegnare = 0; }
+        if (da_disegnare && win) { amiga_video_gl_presenta(video); da_disegnare = 0; }
         else SDL_Delay(5);
     }
     chiudi_sock(s);
+    if (foto) {                                  /* BMP a 32 bit dal basso */
+        FILE *f = fopen(foto, "wb");
+        if (f) {
+            uint32_t dim = (uint32_t)w * (uint32_t)h * 4;
+            uint8_t t[54] = { 'B', 'M' };
+            uint32_t v[] = { 54 + dim, 0, 54, 40, (uint32_t)w, (uint32_t)h };
+            memcpy(t + 2, &v[0], 4); memcpy(t + 10, &v[2], 4); memcpy(t + 14, &v[3], 4);
+            memcpy(t + 18, &v[4], 4); memcpy(t + 22, &v[5], 4);
+            t[26] = 1; t[28] = 32; memcpy(t + 34, &dim, 4);
+            fwrite(t, 1, 54, f);
+            for (int y = h - 1; y >= 0; y--) fwrite(video + (size_t)y * w, 4, (size_t)w, f);
+            fclose(f);
+        }
+        return 0;
+    }
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Total Chaos AGA", "Collegamento chiuso.", win);
     return 0;
 }
