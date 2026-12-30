@@ -736,9 +736,10 @@ static void shell_execute(const char *script, int profondita) {
  * combinazione di canali come farebbero loro con audio.device. -l sinistra,
  * -r destra, -2 tutti e due, -s<campioni/s>, -v<volume 0-64> (0 = quelli del
  * file). Senza "run" il gioco aspetta che finisca, come sull'Amiga */
-int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc, int8_t pri);
+int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc, int8_t pri,
+                     int voce, const char *nome);
 void os_audio_c_suona_dopo(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc,
-                           int8_t pri, int quadri, const char *nome);
+                           int8_t pri, int quadri, int voce, const char *nome);
 int os_audio_c_finito(int k);
 int os_audio_c_in_coda(void);
 void os_task_attendi_quadro(void);
@@ -921,17 +922,16 @@ static void shell_jcsound(char **parole, int n, int in_fondo) {
     if (os_traccia)
         fprintf(stderr, "[dos] q%llu %s \"%s\": %u byte a %u Hz vol %u canali %d%s\n", (unsigned long long)g_os_quadri,
                 parole[0], nome, len, rate, v, canali, in_fondo ? " (run)" : "");
-    /* senza canali liberi si aspetta, come ADCMD_ALLOCATE senza NOWAIT, e
-     * senza limite: nessun effetto si scarta e nessuno ne interrompe un
-     * altro. Ogni effetto suona fino alla fine prima che il gioco vada
-     * avanti, come sull'Amiga (prima gli impatti rubavano i canali ai lanci
-     * lunghi, che si sentivano tagliati) */
+    /* senza canali liberi si aspetta, senza limite: nessun effetto si scarta e
+     * nessuno ne interrompe un altro. Con "run" il gioco va avanti e la fine
+     * la aspetta da se' con la porta di JCsound (porte_jc, amiga_device.c) */
     int8_t pri = 0;
-    if (in_fondo) { os_audio_c_suona_dopo(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri, -1, nome); return; }
-    /* un effetto alla volta (amiga_device.c): dietro a quello che suona e a
-     * quelli lanciati con "run" ancora in coda, nell'ordine di arrivo */
+    const char *c0 = strrchr(parole[0], '/') ? strrchr(parole[0], '/') + 1 : parole[0];
+    int voce = !strcasecmp(c0, "jcspeech");
+    if (in_fondo) { os_audio_c_suona_dopo(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri, -1, voce, nome); return; }
+    /* dietro a quelli lanciati con "run" che aspettano ancora un canale */
     int k = -1;
-    while (os_audio_c_in_coda() || (k = os_audio_c_prova(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri)) < 0)
+    while (os_audio_c_in_coda() || (k = os_audio_c_prova(mem, len, (uint16_t)per, (uint16_t)v, comb, nc, pri, voce, nome)) < 0)
         os_task_attendi_quadro();
     if (k < 0) {
         g_dstat.suoni_saltati++;

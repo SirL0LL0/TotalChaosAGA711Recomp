@@ -497,8 +497,55 @@ typedef struct {
     int n;
     uint32_t mem, lung;            /* il campione in chip */
     int eta;                       /* quadri da quando suona */
+    int voce;                      /* 0 JCsound, 1 JCspeech */
 } suono_c_t;
 static suono_c_t s_sc[MAX_SUONI_C];
+
+/* Finche' suonano, JCsound e JCspeech tengono una porta pubblica con questi
+ * nomi (la porta di risposta di audio.device, CreatePort). Il gioco lancia il
+ * suono con "run", anima, e prima del passo dopo aspetta che la porta
+ * sparisca ($26951A, $269570: FindPort e Delay(4)); $2694F8 chiede "suona
+ * ancora?" per allungare l'animazione. Senza le porte non aspettava mai: le
+ * animazioni correvano avanti ai loro suoni */
+static uint32_t s_porta_jc[2];
+static int s_porta_su[2];
+static int in_attesa_voce(int voce);
+static void porte_jc(void) {
+    static const char *nomi[2] = { "ChaosDigitalSoundSubProcess", "ChaosDigitalSpeechSubProcess" };
+    for (int v = 0; v < 2; v++) {
+        int serve = in_attesa_voce(v);
+        for (int k = 0; k < MAX_SUONI_C; k++) serve |= s_sc[k].vivo && s_sc[k].voce == v;
+        if (serve == s_porta_su[v]) continue;
+        if (serve) {
+            if (!s_porta_jc[v]) {                 /* MsgPort (34 byte) e il nome */
+                uint32_t p = os_alloca(34 + 32, MEMF_PUBLIC | MEMF_CLEAR);
+                if (!p) continue;
+                for (int i = 0; nomi[v][i]; i++) W8(p + 34 + (uint32_t)i, (uint8_t)nomi[v][i]);
+                W8(p + LN_TYPE, NT_MSGPORT);
+                W32(p + LN_NAME, p + 34);
+                W8(p + 14, 2);                    /* PA_IGNORE */
+                os_lista_init(p + 20);
+                s_porta_jc[v] = p;
+            }
+            os_accoda_pri(os_sysbase + EB_PORTLIST, s_porta_jc[v]);
+        } else os_togli(s_porta_jc[v]);
+        s_porta_su[v] = serve;
+    }
+}
+
+/* AMIGA_SUONI_IN_FILA=1: come la v1.1.0, per confrontare (un effetto alla
+ * volta e niente porte) */
+static int suoni_in_fila(void) {
+    static int f = -1;
+    if (f < 0) f = getenv("AMIGA_SUONI_IN_FILA") != NULL;
+    return f;
+}
+extern uint64_t g_os_quadri;
+static void registra_partenza(const char *nome) {   /* AMIGA_LOG_SUONI */
+    static int r = -1;
+    if (r < 0) r = getenv("AMIGA_LOG_SUONI") != NULL;
+    if (r) fprintf(stderr, "[suona] q%llu %s\n", (unsigned long long)g_os_quadri, nome);
+}
 
 static void audio_c(uint32_t io) {
     M68KState s = g_cpu;
@@ -540,21 +587,24 @@ static int suono_c_finito(suono_c_t *s);
  * fine, se no resta del chiamante) sui canali di una delle combinazioni
  * comb[0..nc-1]; per in tick di Paula, vol 0-64. Restituisce un numero per
  * os_audio_c_finito, -1 se non ci sono canali liberi adesso */
-int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc, int8_t pri) {
-    /* un effetto alla volta: il prossimo aspetta la fine di quello che suona,
-     * anche se ci sarebbero canali liberi (sull'Amiga il gioco fa cosi') */
+int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc, int8_t pri,
+                     int voce, const char *nome) {
+    /* piu' effetti insieme se ci sono canali liberi, come i processi di
+     * JCsound: ad aspettare la fine ci pensa il gioco (porte_jc). Con uno alla
+     * volta gli effetti che il gioco lancia in coppia a 2 quadri di distanza
+     * (Cloak, MaxCombat) si sentivano doppi */
     os_device_risposte_audio();
     for (int j = 0; j < MAX_SUONI_C; j++)
         if (s_sc[j].vivo) {
-            if (!suono_c_finito(&s_sc[j])) return -1;
-            suono_c_fine(&s_sc[j]);
+            if (suono_c_finito(&s_sc[j])) suono_c_fine(&s_sc[j]);
+            else if (suoni_in_fila()) return -1;
         }
     int k = 0;
     while (k < MAX_SUONI_C && s_sc[k].vivo) k++;
     if (k == MAX_SUONI_C || !s_audio || nc > 4) return -1;
     suono_c_t *s = &s_sc[k];
     memset(s, 0, sizeof *s);
-    s->vivo = 1; s->mem = mem; s->lung = lung;
+    s->vivo = 1; s->mem = mem; s->lung = lung; s->voce = voce;
     s->comb = os_alloca(4, MEMF_PUBLIC | MEMF_CLEAR);
     s->alloc = os_alloca(IOA_SIZE, MEMF_PUBLIC | MEMF_CLEAR);
     if (!s->comb || !s->alloc) { s->mem = 0; suono_c_fine(s); return -1; }
@@ -585,6 +635,8 @@ int os_audio_c_prova(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, co
             audio_c(io);
         }
     }
+    if (!suoni_in_fila()) porte_jc();
+    registra_partenza(nome);
     return k;
 }
 
@@ -602,6 +654,7 @@ int os_audio_c_finito(int k) {
     os_device_risposte_audio();
     if (!suono_c_finito(&s_sc[k])) return 0;
     suono_c_fine(&s_sc[k]);
+    if (!suoni_in_fila()) porte_jc();
     return 1;
 }
 
@@ -611,10 +664,14 @@ int os_audio_c_finito(int k) {
  * con gli effetti lunghi ripetuti di continuo (CastingSounds/Abduction): le
  * ripetizioni si accavallano e qualcuna salta */
 #define MAX_ATTESA 8                          /* effetti non impatti in coda */
-typedef struct { uint32_t mem, lung; uint16_t per, vol; uint8_t comb[4]; int nc; int8_t pri; int quadri; char nome[48]; } attesa_c_t;
+typedef struct { uint32_t mem, lung; uint16_t per, vol; uint8_t comb[4]; int nc; int8_t pri; int quadri; int voce; char nome[96]; } attesa_c_t;
 static attesa_c_t *s_attesa_c;                /* in ordine di arrivo; cresce per gli impatti */
 static int s_n_attesa_c, s_cap_attesa_c;
 
+static int in_attesa_voce(int voce) {
+    for (int i = 0; i < s_n_attesa_c; i++) if (s_attesa_c[i].voce == voce) return 1;
+    return 0;
+}
 static int in_attesa_pri(int8_t pri) {
     for (int i = 0; i < s_n_attesa_c; i++) if (s_attesa_c[i].quadri < 0 && s_attesa_c[i].pri == pri) return 1;
     return 0;
@@ -624,9 +681,9 @@ static int in_attesa_pri(int8_t pri) {
  * "play"); dietro a quelli gia' in coda con la stessa priorita', per suonarli
  * nell'ordine in cui arrivano (gli impatti, priorita' 1, hanno la loro fila) */
 void os_audio_c_suona_dopo(uint32_t mem, uint32_t lung, uint16_t per, uint16_t vol, const uint8_t *comb, int nc,
-                           int8_t pri, int quadri, const char *nome) {
+                           int8_t pri, int quadri, int voce, const char *nome) {
     if (nc > 4) nc = 4;
-    if (!(quadri < 0 && in_attesa_pri(pri)) && os_audio_c_prova(mem, lung, per, vol, comb, nc, pri) >= 0) return;
+    if (!(quadri < 0 && in_attesa_pri(pri)) && os_audio_c_prova(mem, lung, per, vol, comb, nc, pri, voce, nome) >= 0) return;
     int altri = 0;
     for (int i = 0; i < s_n_attesa_c; i++) altri += s_attesa_c[i].quadri >= 0;
     if (quadri >= 0 && altri >= MAX_ATTESA) {
@@ -642,9 +699,10 @@ void os_audio_c_suona_dopo(uint32_t mem, uint32_t lung, uint16_t per, uint16_t v
         s_attesa_c = n; s_cap_attesa_c = cap;
     }
     attesa_c_t *a = &s_attesa_c[s_n_attesa_c++];
-    a->mem = mem; a->lung = lung; a->per = per; a->vol = vol; a->nc = nc; a->pri = pri; a->quadri = quadri;
+    a->mem = mem; a->lung = lung; a->per = per; a->vol = vol; a->nc = nc; a->pri = pri; a->quadri = quadri; a->voce = voce;
     snprintf(a->nome, sizeof a->nome, "%s", nome);
     memcpy(a->comb, comb, (size_t)nc);
+    if (!suoni_in_fila()) porte_jc();
 }
 /* qualcuno aspetta nella coda: chi suona senza "run" gli resta dietro */
 int os_audio_c_in_coda(void) { return s_n_attesa_c > 0; }
@@ -658,10 +716,10 @@ static void suoni_c_quadro(void) {
         attesa_c_t *a = &s_attesa_c[i];
         if (a->quadri < 0) {                  /* senza limite, nell'ordine */
             int *f = &fermo[a->pri > 0];
-            if (*f || os_audio_c_prova(a->mem, a->lung, a->per, a->vol, a->comb, a->nc, a->pri) < 0) {
+            if (*f || os_audio_c_prova(a->mem, a->lung, a->per, a->vol, a->comb, a->nc, a->pri, a->voce, a->nome) < 0) {
                 *f = 1; i++; continue;
             }
-        } else if (os_audio_c_prova(a->mem, a->lung, a->per, a->vol, a->comb, a->nc, a->pri) < 0
+        } else if (os_audio_c_prova(a->mem, a->lung, a->per, a->vol, a->comb, a->nc, a->pri, a->voce, a->nome) < 0
                    && --a->quadri > 0) { i++; continue; }
         if (a->quadri == 0) {
             /* chi tiene i canali: priorita' e se e' un altro effetto ("e") o il gioco ("g") */
@@ -686,6 +744,7 @@ static void suoni_c_quadro(void) {
         memmove(a, a + 1, (size_t)(s_n_attesa_c - i - 1) * sizeof *a);
         s_n_attesa_c--;
     }
+    if (!suoni_in_fila()) porte_jc();
 }
 
 /* un canale che suona senza padrone (libero, senza note in coda) ripete il

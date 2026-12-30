@@ -129,6 +129,11 @@ La release non contiene file del gioco: si parte da `game/strat/TotalChaosAGAr6.
   blitter, restava fermo alla prima frase). Prove senza finestra con stderr a buffer (la traccia era 300 volte piu'
   lenta). Scelte del gioco con i predefiniti di qui: `os_versione_sistema` (40), `os_senza_fast_alta` (0),
   `os_guardia_req_da/a` ($204000-$209000); `copertura_siti.bin` puo' avere 8 byte di testa (inizio e fine).
+- Suoni e animazioni (30/12): il gioco lancia JCsound con "run" e poi aspetta che sparisca la porta pubblica
+  `ChaosDigitalSoundSubProcess` (voci: `ChaosDigitalSpeechSubProcess`; $26951A, $269570, $2694F8). Le tiene
+  `porte_jc` in amiga_device.c finche' il suono dura. Mai mettere gli effetti in fila: il gioco ne lancia alcuni in
+  coppia a 2 quadri (Cloak, MaxCombat) e in fila si sentono doppi. `AMIGA_SUONI_IN_FILA=1` = v1.1.0, per
+  confrontare; `AMIGA_LOG_SUONI`: `[suono]` la richiesta, `[suona]` la partenza.
 
 ## Come si trovano le funzioni che mancano
 Il gioco si ferma su `[DISPATCH MISS] $xxxxxx`: guardarlo con
